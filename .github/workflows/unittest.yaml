@@ -1,25 +1,29 @@
 name: Unit Tests
 
 on:
-  pull_request_target:
-  push: 
+  pull_request:
+  push:
     branches:
       - 'main'
       - 'dev'
       - '*-release'
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
     strategy:
       matrix:
-        # python-version: ['3.9', '3.10', '3.11']
         python-version: ['3.9']
 
     steps:
-    - uses: actions/checkout@v4
+    - name: Checkout
+      uses: actions/checkout@v4
       with:
-        ref: ${{ github.event.pull_request.head.sha }}
+        persist-credentials: false
     - name: Set up Python ${{ matrix.python-version }}
       uses: actions/setup-python@v4
       with:
@@ -32,8 +36,9 @@ jobs:
         npm install -g @mermaid-js/mermaid-cli
         playwright install --with-deps
     - name: Test with pytest
+      env:
+        ALLOW_OPENAI_API_CALL: '0'
       run: |
-        export ALLOW_OPENAI_API_CALL=0
         mkdir -p ~/.metagpt && cp tests/config2.yaml ~/.metagpt/config2.yaml
         pytest --continue-on-collection-errors tests/ \
           --ignore=tests/metagpt/environment/android_env \
@@ -71,18 +76,20 @@ jobs:
           --doctest-modules --cov=./metagpt/ --cov-report=xml:cov.xml --cov-report=html:htmlcov \
           --durations=20 | tee unittest.txt
     - name: Show coverage report
-      run: |
-        coverage report -m
+      run: coverage report -m
     - name: Show failed tests and overall summary
+      shell: bash
       run: |
-        grep -E "FAILED tests|ERROR tests|[0-9]+ passed," unittest.txt
+        set -euo pipefail
+        grep -E "FAILED tests|ERROR tests|[0-9]+ passed," unittest.txt || true
         failed_count=$(grep -E "FAILED tests|ERROR tests" unittest.txt | wc -l | tr -d '[:space:]')
         if [[ $failed_count -gt 0 ]]; then
           echo "$failed_count failed lines found! Task failed."
           exit 1
         fi
     - name: Upload pytest test results
-      uses: actions/upload-artifact@v3
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v4
       with:
         name: pytest-results-${{ matrix.python-version }}
         path: |
@@ -90,9 +97,4 @@ jobs:
           ./htmlcov/
           ./tests/data/rsp_cache_new.json
         retention-days: 3
-      if: ${{ always() }}
-    # - name: Upload coverage reports to Codecov
-    #   uses: codecov/codecov-action@v3
-    #   env:
-    #     CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-    #   if: ${{ always() }}
+        if-no-files-found: warn
