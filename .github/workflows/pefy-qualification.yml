@@ -1,0 +1,74 @@
+name: PEFY MetaGPT Remediation Qualification
+
+on:
+  pull_request:
+    branches:
+      - remediation/click-compat-2026-08-25
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pefy-metagpt-remediation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package-smoke:
+    name: package-smoke (py${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.9', '3.10', '3.11']
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout remediation candidate
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Setup Python
+        uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+          pip check
+          python -c "import click, typer; print('click', click.__version__); print('typer', typer.__version__)"
+      - name: Import smoke
+        run: python -c "import metagpt; print('metagpt import OK')"
+      - name: CLI smoke
+        run: metagpt --help
+
+  unit:
+    name: unit (py3.10)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      ALLOW_OPENAI_API_CALL: '0'
+    steps:
+      - name: Checkout remediation candidate
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Setup Python 3.10
+        uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38
+        with:
+          python-version: '3.10'
+          cache: pip
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .[test]
+          pip check
+      - name: Install browser dependencies
+        run: |
+          npm install -g @mermaid-js/mermaid-cli
+          playwright install --with-deps
+      - name: Run canonical unit suite
+        run: |
+          mkdir -p ~/.metagpt
+          cp tests/config2.yaml ~/.metagpt/config2.yaml
+          pytest --maxfail=20 --durations=20
