@@ -1,0 +1,5 @@
+PEFY MetaGPT qualification trigger
+
+Purpose: execute pull-request qualification against an immutable canonical FoundationAgents/MetaGPT baseline without modifying the production migration candidate.
+
+This file is qualification-only evidence and must not be merged into the production baseline.
